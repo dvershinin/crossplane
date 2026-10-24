@@ -1,4 +1,4 @@
-# Pre-commit hooks for crossplane (mirrors ~/Projects/gixy style)
+# Pre-commit hooks for crossplane (mirrors the gixy setup)
 # See https://pre-commit.com for more information
 
 repos:
