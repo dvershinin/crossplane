@@ -1183,3 +1183,96 @@ def test_parse_types_strict():
     mime_entries = {stmt['directive']: stmt['args'] for stmt in types_block['block']}
     assert mime_entries['text/html'] == ['html', 'htm']
     assert mime_entries['text/css'] == ['css']
+
+
+def test_parse_stream_server_name(tmp_path):
+    """server_name (nginx 1.25.5) and set (1.19.3) are valid in stream servers."""
+    filename = str(tmp_path / 'nginx.conf')
+    payload = crossplane.parse_string('\n'.join([
+        'events {}',
+        'stream {',
+        '    server_names_hash_bucket_size 128;',
+        '    server {',
+        '        listen 993 ssl;',
+        '        server_name imap.example.com;',
+        '        set $backend imap;',
+        '        proxy_pass backend_imap;',
+        '    }',
+        '    server {',
+        '        listen 995 ssl;',
+        '        server_name pop.example.com;',
+        '        proxy_pass backend_pop;',
+        '    }',
+        '}',
+    ]), filename=filename)
+    assert payload['status'] == 'ok'
+    assert payload['errors'] == []
+
+    stream = payload['config'][0]['parsed'][1]
+    assert [stmt['directive'] for stmt in stream['block']] == [
+        'server_names_hash_bucket_size', 'server', 'server'
+    ]
+    imap, pop = stream['block'][1], stream['block'][2]
+    assert [stmt['directive'] for stmt in imap['block']] == ['listen', 'server_name', 'set', 'proxy_pass']
+    assert imap['block'][1]['args'] == ['imap.example.com']
+    assert [stmt['directive'] for stmt in pop['block']] == ['listen', 'server_name', 'proxy_pass']
+
+
+def test_parse_rejected_block_keeps_siblings(tmp_path):
+    """A block rejected by the analyzer is dropped whole; what follows it survives."""
+    filename = str(tmp_path / 'nginx.conf')
+    payload = crossplane.parse_string('\n'.join([
+        'events {}',
+        'stream {',
+        '    location /nope {',
+        '        proxy_pass backend_a;',
+        '        if ($x) {',
+        '            return 200;',
+        '        }',
+        '    }',
+        '    server {',
+        '        listen 995;',
+        '        proxy_pass backend_b;',
+        '    }',
+        '}',
+        'http {',
+        '    server {',
+        '        listen 80;',
+        '    }',
+        '}',
+    ]), filename=filename)
+    assert payload['status'] == 'failed'
+    assert payload['errors'] == [
+        {
+            'file': filename,
+            'error': '"location" directive is not allowed here in %s:3' % filename,
+            'line': 3
+        }
+    ]
+
+    parsed = payload['config'][0]['parsed']
+    assert [stmt['directive'] for stmt in parsed] == ['events', 'stream', 'http']
+    stream = parsed[1]
+    assert [stmt['directive'] for stmt in stream['block']] == ['server']
+    assert [stmt['directive'] for stmt in stream['block'][0]['block']] == ['listen', 'proxy_pass']
+    assert parsed[2]['block'][0]['block'][0]['args'] == ['80']
+
+
+def test_parse_block_with_bad_args_keeps_siblings(tmp_path):
+    filename = str(tmp_path / 'nginx.conf')
+    payload = crossplane.parse_string('\n'.join([
+        'http {',
+        '    server extra {',
+        '        listen 80;',
+        '    }',
+        '    server {',
+        '        listen 81;',
+        '    }',
+        '}',
+    ]), filename=filename)
+    assert payload['status'] == 'failed'
+    assert [error['line'] for error in payload['errors']] == [2]
+
+    http = payload['config'][0]['parsed'][0]
+    assert [stmt['directive'] for stmt in http['block']] == ['server']
+    assert http['block'][0]['block'][0]['args'] == ['81']

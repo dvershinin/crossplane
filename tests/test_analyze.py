@@ -355,3 +355,34 @@ class TestContextValidation:
         ctx = ('http', 'server')
         # Should not raise when check_args=False
         analyze(fname, stmt, term=';', ctx=ctx, check_args=False)
+
+
+class TestStreamServerNames:
+    """Stream directives added after the upstream table was written."""
+
+    @pytest.mark.parametrize('directive,args,ctx', [
+        ('server_name', ['imap.example.com'], ('stream', 'server')),
+        ('server_name', ['a.example.com', 'b.example.com'], ('stream', 'server')),
+        ('set', ['$backend', 'mail'], ('stream', 'server')),
+        ('server_names_hash_bucket_size', ['128'], ('stream',)),
+        ('server_names_hash_max_size', ['1024'], ('stream',)),
+    ])
+    def test_accepted_in_stream(self, directive, args, ctx):
+        stmt = {'directive': directive, 'args': args, 'line': 1}
+        analyze('/path/to/nginx.conf', stmt, term=';', ctx=ctx)
+
+    @pytest.mark.parametrize('directive,args,ctx', [
+        ('server_name', ['imap.example.com'], ('stream',)),
+        ('set', ['$backend', 'mail'], ('stream',)),
+        ('server_names_hash_bucket_size', ['128'], ('stream', 'server')),
+        ('server_names_hash_max_size', ['1024'], ('stream', 'server')),
+    ])
+    def test_still_rejected_in_wrong_stream_context(self, directive, args, ctx):
+        stmt = {'directive': directive, 'args': args, 'line': 1}
+        with pytest.raises(NgxParserDirectiveContextError):
+            analyze('/path/to/nginx.conf', stmt, term=';', ctx=ctx)
+
+    def test_stream_set_arg_count_is_checked(self):
+        stmt = {'directive': 'set', 'args': ['$backend'], 'line': 1}
+        with pytest.raises(NgxParserDirectiveArgumentsError):
+            analyze('/path/to/nginx.conf', stmt, term=';', ctx=('stream', 'server'))

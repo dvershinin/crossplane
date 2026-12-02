@@ -147,6 +147,11 @@ def _parse_with_initial_tokens(initial_tokens, initial_file, config_dir,
                         else:
                             break
 
+                    # a rejected block is dropped whole, otherwise its body
+                    # is read in this context and its "}" closes the parent
+                    elif token == '{' and not quoted:
+                        _parse(parsing, tokens, consume=True)
+
                     # keep on parsing
                     continue
                 else:

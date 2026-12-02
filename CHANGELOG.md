@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.17] - 2026-12-03
+
+### Fixed
+- `server_name` and `set` are accepted inside `stream { server { } }`, and `server_names_hash_bucket_size` / `server_names_hash_max_size` inside `stream { }`. A stream server using `server_name` (nginx 1.25.5+) was reported as `"server_name" directive is not allowed here` and the config as failed.
+- A block rejected by the analyzer (wrong context, wrong argument count, unknown directive in strict mode) is now skipped whole. Its body used to be parsed in the parent context and its closing brace ended the parent block, so everything after it in the file was lost.
+
 ## [0.5.15] - 2026-01-29
 
 ### Changed
